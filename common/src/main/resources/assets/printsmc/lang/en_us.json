@@ -22,6 +22,8 @@
   "gui.printsmc.button.retry": "Retry Upload",
   "gui.printsmc.button.cooldown": "Wait!",
   "gui.printsmc.button.busy": "Busy...",
+  "gui.printsmc.button.fullscreen": "Fullscreen",
+
   "gui.printsmc.slider.expires": "Expires: %s",
 
   "gui.printsmc.modal.details_title": "Screenshot Details",
@@ -32,6 +34,9 @@
   "gui.printsmc.modal.link_display": "§aLink (Click to copy): §b%s",
   "gui.printsmc.modal.error_display": "§cError: %s",
   "gui.printsmc.modal.uploading_display": "§eUploading to printsmc.com...",
+
+  "gui.printsmc.fullscreen.title": "Fullscreen Preview",
+  "gui.printsmc.fullscreen.hint": "Scroll: zoom | Drag: move | R: reset | ESC: close",
 
   "gui.printsmc.action.delete_success": "Screenshot deleted successfully.",
   "gui.printsmc.action.delete_fail": "Failed to delete screenshot.",

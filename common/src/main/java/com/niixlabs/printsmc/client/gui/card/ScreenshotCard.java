@@ -37,6 +37,8 @@ public class ScreenshotCard {
     private int y;
     private int width;
     private int height;
+    private int imageWidth;
+    private int imageHeight;
 
     private String metaDate = "";
     private String metaSize = "";
@@ -77,7 +79,11 @@ public class ScreenshotCard {
         try {
             this.metaDate = DATE_FORMATTER.format(Instant.ofEpochMilli(this.file.lastModified()));
             this.metaSize = (this.file.length() / 1024) + " KB";
-            this.metaResolution = readImageDimensions(this.file);
+
+            int[] dims = readImageDimensions(this.file);
+            this.imageWidth = dims[0];
+            this.imageHeight = dims[1];
+            this.metaResolution = dims[0] > 0 ? dims[0] + "x" + dims[1] : "Unknown";
         } catch (Exception e) {
             this.metaResolution = "Error";
             this.metaSize = "Error";
@@ -85,7 +91,7 @@ public class ScreenshotCard {
         this.metaLoaded = true;
     }
 
-    private static String readImageDimensions(File file) {
+    private static int[] readImageDimensions(File file) {
         try (ImageInputStream stream = ImageIO.createImageInputStream(file)) {
             if (stream != null) {
                 Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
@@ -93,9 +99,7 @@ public class ScreenshotCard {
                     ImageReader reader = readers.next();
                     try {
                         reader.setInput(stream);
-                        int w = reader.getWidth(reader.getMinIndex());
-                        int h = reader.getHeight(reader.getMinIndex());
-                        return w + "x" + h;
+                        return new int[]{reader.getWidth(reader.getMinIndex()), reader.getHeight(reader.getMinIndex())};
                     } finally {
                         reader.dispose();
                     }
@@ -103,7 +107,7 @@ public class ScreenshotCard {
             }
         } catch (Exception ignored) {
         }
-        return "Unknown";
+        return new int[]{0, 0};
     }
 
     public void render(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -265,4 +269,6 @@ public class ScreenshotCard {
     public UploadState getUploadState() { return this.uploadState; }
     public String getUploadUrl() { return this.uploadUrl; }
     public String getUploadError() { return this.uploadError; }
+    public int getImageWidth() { return this.imageWidth; }
+    public int getImageHeight() { return this.imageHeight; }
 }

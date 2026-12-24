@@ -5,6 +5,7 @@ import com.niixlabs.printsmc.client.gui.util.PrintsMcUploader;
 import com.niixlabs.printsmc.client.gui.widget.ExpirationSlider;
 import com.niixlabs.printsmc.config.ModConfig;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -38,6 +39,7 @@ public class PreviewModal {
     private final Button viewButton;
     private final Button copyImageButton;
     private final Button deleteButton;
+    private final Button fullscreenButton;
     private final Button closeButton;
     private final ExpirationSlider expirationSlider;
     private final Button uploadButton;
@@ -90,6 +92,10 @@ public class PreviewModal {
                 deleteSelectedFile()
         ).bounds(this.modalX + 184, actionRowY, 70, 20).build();
 
+        this.fullscreenButton = Button.builder(Component.translatable("gui.printsmc.button.fullscreen"), b ->
+                openFullscreen()
+        ).bounds(this.modalX + 258, actionRowY, 80, 20).build();
+
         this.closeButton = Button.builder(Component.translatable("gui.printsmc.button.close"), b ->
                 onClose.run()
         ).bounds(this.modalX + MODAL_WIDTH - 86, actionRowY, 70, 20).build();
@@ -127,6 +133,7 @@ public class PreviewModal {
         this.viewButton.render(graphics, mouseX, mouseY, partialTick);
         this.copyImageButton.render(graphics, mouseX, mouseY, partialTick);
         this.deleteButton.render(graphics, mouseX, mouseY, partialTick);
+        this.fullscreenButton.render(graphics, mouseX, mouseY, partialTick);
         this.closeButton.render(graphics, mouseX, mouseY, partialTick);
 
         if (ModConfig.screenshotUploadEnabled) {
@@ -166,7 +173,8 @@ public class PreviewModal {
             return true;
         }
 
-        for (Button btn : List.of(this.renameButton, this.viewButton, this.copyImageButton, this.deleteButton, this.closeButton)) {
+        for (Button btn : List.of(this.renameButton, this.viewButton, this.copyImageButton,
+                this.deleteButton, this.fullscreenButton, this.closeButton)) {
             if (btn.mouseClicked(mouseX, mouseY, button)) {
                 return true;
             }
@@ -182,10 +190,26 @@ public class PreviewModal {
             }
         }
 
+        if (isThumbnailClicked(mouseX, mouseY)) {
+            openFullscreen();
+            return true;
+        }
+
         if (!isInsideModal(mouseX, mouseY)) {
             this.onClose.run();
         }
         return true;
+    }
+
+    private void openFullscreen() {
+        Minecraft mc = Minecraft.getInstance();
+        mc.setScreen(new FullscreenPreviewScreen(mc.screen, this.card));
+    }
+
+    private boolean isThumbnailClicked(double mouseX, double mouseY) {
+        int x = this.modalX + 16;
+        int y = this.modalY + 16;
+        return mouseX >= x && mouseX <= x + THUMB_WIDTH && mouseY >= y && mouseY <= y + THUMB_HEIGHT;
     }
 
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
