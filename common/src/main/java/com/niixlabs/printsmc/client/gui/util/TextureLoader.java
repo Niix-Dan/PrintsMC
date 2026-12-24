@@ -52,6 +52,8 @@ public final class TextureLoader {
                 return;
             }
             DynamicTexture texture = new DynamicTexture(image);
+            texture.setFilter(true, false);
+
             String safeName = fileName.toLowerCase().replaceAll("[^a-z0-9_.-]", "_");
             ResourceLocation location = ResourceLocation.fromNamespaceAndPath(Constants.MOD_ID, "screenshot_" + safeName);
 

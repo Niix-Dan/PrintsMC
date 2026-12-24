@@ -23,10 +23,6 @@ public final class GuiScale {
         return Mth.clamp((double) ModConfig.customGuiScale, 1.0, maxSafeScale);
     }
 
-    public static double scaleFactor(Minecraft minecraft) {
-        return minecraft.getWindow().getGuiScale() / targetScale(minecraft);
-    }
-
     public static float scaleModifier(Minecraft minecraft) {
         return (float) (targetScale(minecraft) / minecraft.getWindow().getGuiScale());
     }
@@ -34,15 +30,6 @@ public final class GuiScale {
     public static int maxSupportedScale(Minecraft minecraft) {
         int maxSafeScale = (int) computeMaxSafeScale(minecraft.getWindow());
         return Math.min(maxSafeScale, MAX_CUSTOM_SCALE);
-    }
-
-    public static List<Integer> supportedScaleOptions(Minecraft minecraft) {
-        int maxScale = maxSupportedScale(minecraft);
-        List<Integer> options = new ArrayList<>(maxScale + 1);
-        for (int scale = 0; scale <= maxScale; scale++) {
-            options.add(scale);
-        }
-        return options;
     }
 
     private static double computeMaxSafeScale(Window window) {
