@@ -3,6 +3,7 @@ package com.niixlabs.printsmc.client.gui.card;
 import com.niixlabs.printsmc.client.gui.util.ClipboardManager;
 import com.niixlabs.printsmc.client.gui.util.PrintsMcUploader;
 import com.niixlabs.printsmc.client.gui.util.TextureLoader;
+import com.niixlabs.printsmc.client.gui.util.Theme;
 import com.niixlabs.printsmc.config.ModConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -23,6 +24,8 @@ import java.util.Iterator;
 import java.util.function.Consumer;
 
 public class ScreenshotCard {
+    public static final int CAPTION_HEIGHT = 26;
+
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
 
@@ -31,6 +34,7 @@ public class ScreenshotCard {
     private File file;
     private final Consumer<String> statusCallback;
     private final Consumer<ScreenshotCard> selectCallback;
+    private final String captionDate;
 
     private ResourceLocation textureLocation;
     private int x;
@@ -39,6 +43,7 @@ public class ScreenshotCard {
     private int height;
     private int imageWidth;
     private int imageHeight;
+    private boolean sizeLoaded;
 
     private String metaDate = "";
     private String metaSize = "";
@@ -53,6 +58,7 @@ public class ScreenshotCard {
         this.file = file;
         this.statusCallback = statusCallback;
         this.selectCallback = selectCallback;
+        this.captionDate = DATE_FORMATTER.format(Instant.ofEpochMilli(file.lastModified()));
 
         String cachedUrl = PrintsMcUploader.getCachedUrl(file);
         if (cachedUrl != null) {
@@ -79,16 +85,23 @@ public class ScreenshotCard {
         try {
             this.metaDate = DATE_FORMATTER.format(Instant.ofEpochMilli(this.file.lastModified()));
             this.metaSize = (this.file.length() / 1024) + " KB";
-
-            int[] dims = readImageDimensions(this.file);
-            this.imageWidth = dims[0];
-            this.imageHeight = dims[1];
-            this.metaResolution = dims[0] > 0 ? dims[0] + "x" + dims[1] : "Unknown";
+            ensureImageSize();
+            this.metaResolution = this.imageWidth > 0 ? this.imageWidth + "x" + this.imageHeight : "Unknown";
         } catch (Exception e) {
             this.metaResolution = "Error";
             this.metaSize = "Error";
         }
         this.metaLoaded = true;
+    }
+
+    private void ensureImageSize() {
+        if (this.sizeLoaded) {
+            return;
+        }
+        int[] dims = readImageDimensions(this.file);
+        this.imageWidth = dims[0];
+        this.imageHeight = dims[1];
+        this.sizeLoaded = true;
     }
 
     private static int[] readImageDimensions(File file) {
@@ -110,45 +123,89 @@ public class ScreenshotCard {
         return new int[]{0, 0};
     }
 
-    public void render(GuiGraphics graphics, int mouseX, int mouseY) {
+    public ResourceLocation requestTexture() {
         if (this.textureLocation == null) {
             this.textureLocation = TextureLoader.getOrLoadTexture(this.file);
         }
+        return this.textureLocation;
+    }
+
+    public void render(GuiGraphics graphics, int mouseX, int mouseY) {
+        ResourceLocation texture = requestTexture();
 
         Font font = Minecraft.getInstance().font;
         boolean hovered = isMouseOver(mouseX, mouseY);
-        int bgColor = hovered ? 0xFF3A3D40 : ModConfig.cardBackgroundColor;
 
-        graphics.fill(this.x, this.y, this.x + this.width, this.y + this.height, bgColor);
-        graphics.renderOutline(this.x, this.y, this.width, this.height, hovered ? 0xFF00AAFF : 0xFF555555);
+        graphics.fill(this.x, this.y, this.x + this.width, this.y + this.height, ModConfig.cardBackgroundColor);
 
-        int thumbW = this.width - 8;
-        int thumbH = this.height - 28;
+        int imgX = this.x + 1;
+        int imgY = this.y + 1;
+        int imgW = this.width - 2;
+        int imgH = this.height - CAPTION_HEIGHT - 1;
 
-        if (this.textureLocation != null) {
-            graphics.blit(this.textureLocation, this.x + 4, this.y + 4, 0, 0, thumbW, thumbH, thumbW, thumbH);
+        if (texture != null) {
+            ensureImageSize();
+            drawCover(graphics, texture, imgX, imgY, imgW, imgH);
         } else {
-            graphics.fill(this.x + 4, this.y + 4, this.x + this.width - 4, this.y + this.height - 24, 0xFF222222);
+            graphics.fill(imgX, imgY, imgX + imgW, imgY + imgH, Theme.BG_PLACEHOLDER);
             graphics.drawCenteredString(
                     font,
-                    Component.translatable("gui.printsmc.loading").getString(),
-                    this.x + (this.width / 2),
-                    this.y + ((this.height - 24) / 2),
-                    0xFFAAAAAA
+                    Component.translatable("gui.printsmc.loading"),
+                    imgX + imgW / 2,
+                    imgY + (imgH - 8) / 2,
+                    Theme.TEXT_FAINT
             );
         }
 
-        String displayName = formatDisplayName(this.file.getName());
-        graphics.drawString(font, displayName, this.x + 6, this.y + this.height - 16, 0xFFE0E0E0, false);
+        if (hovered) {
+            graphics.fill(imgX, imgY, imgX + imgW, imgY + imgH, 0x14FFFFFF);
+        }
 
         if (ModConfig.screenshotUploadEnabled && this.uploadState == UploadState.UPLOADED) {
-            graphics.fill(this.x + this.width - 18, this.y + this.height - 18, this.x + this.width - 6, this.y + this.height - 6, 0xAA00AA55);
-            graphics.drawCenteredString(font, "☁", this.x + this.width - 12, this.y + this.height - 17, 0xFFFFFFFF);
+            String label = Component.translatable("gui.printsmc.card.shared").getString();
+            int badgeW = font.width(label) + 8;
+            int badgeX = imgX + imgW - badgeW - 4;
+            int badgeY = imgY + 4;
+            graphics.fill(badgeX, badgeY, badgeX + badgeW, badgeY + 11, Theme.SUCCESS);
+            graphics.drawString(font, label, badgeX + 4, badgeY + 2, 0xFFFFFFFF, false);
         }
+
+        int captionY = this.y + this.height - CAPTION_HEIGHT;
+        String name = Theme.ellipsize(font, stripExtension(this.file.getName()), this.width - 12);
+        graphics.drawString(font, name, this.x + 6, captionY + 4, Theme.TEXT, false);
+        graphics.drawString(font, this.captionDate, this.x + 6, captionY + 14, Theme.TEXT_FAINT, false);
+
+        graphics.renderOutline(this.x, this.y, this.width, this.height, hovered ? Theme.ACCENT : Theme.BORDER);
     }
 
-    private static String formatDisplayName(String name) {
-        return name.length() > 20 ? name.substring(0, 17) + "..." : name;
+    private void drawCover(GuiGraphics graphics, ResourceLocation texture, int dx, int dy, int dw, int dh) {
+        if (this.imageWidth <= 0 || this.imageHeight <= 0) {
+            graphics.blit(texture, dx, dy, dw, dh, 0.0F, 0.0F, dw, dh, dw, dh);
+            return;
+        }
+
+        float imageAspect = (float) this.imageWidth / this.imageHeight;
+        float targetAspect = (float) dw / dh;
+
+        int u = 0;
+        int v = 0;
+        int uw = this.imageWidth;
+        int vh = this.imageHeight;
+
+        if (imageAspect > targetAspect) {
+            uw = Math.round(this.imageHeight * targetAspect);
+            u = (this.imageWidth - uw) / 2;
+        } else {
+            vh = Math.round(this.imageWidth / targetAspect);
+            v = (this.imageHeight - vh) / 2;
+        }
+
+        graphics.blit(texture, dx, dy, dw, dh, (float) u, (float) v, uw, vh, this.imageWidth, this.imageHeight);
+    }
+
+    private static String stripExtension(String name) {
+        int dotIndex = name.lastIndexOf('.');
+        return dotIndex > 0 ? name.substring(0, dotIndex) : name;
     }
 
     public void unloadTexture() {

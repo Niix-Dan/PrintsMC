@@ -1,9 +1,11 @@
 package com.niixlabs.printsmc.client.gui.widget;
 
 import com.niixlabs.printsmc.client.gui.util.GuiScale;
+import com.niixlabs.printsmc.client.gui.util.Theme;
 import com.niixlabs.printsmc.config.ConfigManager;
 import com.niixlabs.printsmc.config.ModConfig;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
@@ -59,5 +61,10 @@ public class ScaleSlider extends AbstractSliderButton {
             ConfigManager.updateAndSave(ModConfig.class, "customGuiScale", current);
             this.onScaleChanged.run();
         }
+    }
+
+    @Override
+    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        Theme.renderSlider(graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.value, this.getMessage(), this.isHoveredOrFocused());
     }
 }

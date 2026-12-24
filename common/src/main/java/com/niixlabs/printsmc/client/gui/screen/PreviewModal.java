@@ -1,26 +1,39 @@
 package com.niixlabs.printsmc.client.gui.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.niixlabs.printsmc.client.gui.card.ScreenshotCard;
 import com.niixlabs.printsmc.client.gui.util.PrintsMcUploader;
+import com.niixlabs.printsmc.client.gui.util.Theme;
 import com.niixlabs.printsmc.client.gui.widget.ExpirationSlider;
+import com.niixlabs.printsmc.client.gui.widget.FlatButton;
 import com.niixlabs.printsmc.config.ModConfig;
+import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
+import java.io.File;
 import java.nio.file.Files;
 import java.util.List;
 import java.util.function.Consumer;
 
 public class PreviewModal {
-    private static final int MODAL_WIDTH = 440;
-    private static final int MODAL_HEIGHT = 250;
-    private static final int THUMB_WIDTH = 224;
-    private static final int THUMB_HEIGHT = 126;
+    private static final int MODAL_WIDTH = 480;
+    private static final int MODAL_HEIGHT = 268;
+    private static final int PADDING = 14;
+    private static final int HEADER_HEIGHT = 28;
+    private static final int FOOTER_HEIGHT = 38;
+    private static final int PREVIEW_WIDTH = 250;
+    private static final int PREVIEW_HEIGHT = 140;
+    private static final int COLUMN_GAP = 18;
+    private static final int CONTROL_HEIGHT = 20;
+    private static final int BUTTON_GAP = 6;
+    private static final int DETAIL_LABEL_WIDTH = 62;
+    private static final long DELETE_CONFIRM_MS = 3000L;
 
     private final Font font;
     private final int screenWidth;
@@ -32,17 +45,25 @@ public class PreviewModal {
 
     private final int modalX;
     private final int modalY;
-    private final int uploadRowY;
+    private final int previewX;
+    private final int previewY;
+    private final int infoX;
+    private final int infoWidth;
+    private final int bottomRowY;
+
+    private final Component deleteText = Component.translatable("gui.printsmc.button.delete");
+    private final Component deleteConfirmText = Component.translatable("gui.printsmc.button.delete_confirm");
+    private long deleteArmedUntil;
 
     private final EditBox renameBox;
-    private final Button renameButton;
-    private final Button viewButton;
-    private final Button copyImageButton;
-    private final Button deleteButton;
-    private final Button fullscreenButton;
-    private final Button closeButton;
+    private final FlatButton renameButton;
+    private final FlatButton fullscreenButton;
+    private final FlatButton viewButton;
+    private final FlatButton copyImageButton;
+    private final FlatButton deleteButton;
+    private final FlatButton closeButton;
     private final ExpirationSlider expirationSlider;
-    private final Button uploadButton;
+    private final FlatButton uploadButton;
 
     public PreviewModal(
             Font font,
@@ -63,77 +84,95 @@ public class PreviewModal {
 
         this.modalX = (screenWidth - MODAL_WIDTH) / 2;
         this.modalY = (screenHeight - MODAL_HEIGHT) / 2;
+        this.previewX = this.modalX + PADDING;
+        this.previewY = this.modalY + HEADER_HEIGHT + 12;
+        this.infoX = this.previewX + PREVIEW_WIDTH + COLUMN_GAP;
+        this.infoWidth = this.modalX + MODAL_WIDTH - PADDING - this.infoX;
+        this.bottomRowY = this.previewY + PREVIEW_HEIGHT + 18;
 
-        int actionRowY = this.modalY + MODAL_HEIGHT - 32;
-        this.uploadRowY = actionRowY - 26;
+        int footerY = this.modalY + MODAL_HEIGHT - FOOTER_HEIGHT + 9;
 
-        int infoX = this.modalX + THUMB_WIDTH + 24;
-        int infoY = this.modalY + 16;
+        Component renameText = Component.translatable("gui.printsmc.button.rename");
+        int renameButtonW = FlatButton.widthFor(font, renameText);
+        int renameBoxW = this.infoWidth - renameButtonW - 4;
 
-        this.renameBox = new EditBox(font, infoX, infoY + 82, 115, 18, Component.empty());
+        this.renameBox = new EditBox(font, this.infoX, this.bottomRowY, renameBoxW, CONTROL_HEIGHT, Component.empty());
         this.renameBox.setMaxLength(50);
         this.renameBox.setValue(stripExtension(card.getFile().getName()));
 
-        this.renameButton = Button.builder(Component.translatable("gui.printsmc.button.rename"), b -> {
-            if (card.renameFile(this.renameBox.getValue())) {
-                onListChanged.run();
-            }
-        }).bounds(infoX + 119, infoY + 81, 60, 20).build();
+        this.renameButton = new FlatButton(this.infoX + renameBoxW + 4, this.bottomRowY, renameButtonW, CONTROL_HEIGHT,
+                renameText, FlatButton.Style.NORMAL, this::submitRename);
 
-        this.viewButton = Button.builder(Component.translatable("gui.printsmc.button.open_file"), b ->
-                Util.getPlatform().openFile(card.getFile())
-        ).bounds(this.modalX + 16, actionRowY, 80, 20).build();
+        int x = this.modalX + PADDING;
 
-        this.copyImageButton = Button.builder(Component.translatable("gui.printsmc.button.copy_image"), b ->
-                card.copyImageToSystemClipboard()
-        ).bounds(this.modalX + 100, actionRowY, 80, 20).build();
+        Component fullscreenText = Component.translatable("gui.printsmc.button.fullscreen");
+        int fullscreenW = FlatButton.widthFor(font, fullscreenText);
+        this.fullscreenButton = new FlatButton(x, footerY, fullscreenW, CONTROL_HEIGHT,
+                fullscreenText, FlatButton.Style.PRIMARY, this::openFullscreen);
+        x += fullscreenW + BUTTON_GAP;
 
-        this.deleteButton = Button.builder(Component.translatable("gui.printsmc.button.delete"), b ->
-                deleteSelectedFile()
-        ).bounds(this.modalX + 184, actionRowY, 70, 20).build();
+        Component openText = Component.translatable("gui.printsmc.button.open_file");
+        int openW = FlatButton.widthFor(font, openText);
+        this.viewButton = new FlatButton(x, footerY, openW, CONTROL_HEIGHT,
+                openText, FlatButton.Style.NORMAL, () -> Util.getPlatform().openFile(card.getFile()));
+        x += openW + BUTTON_GAP;
 
-        this.fullscreenButton = Button.builder(Component.translatable("gui.printsmc.button.fullscreen"), b ->
-                openFullscreen()
-        ).bounds(this.modalX + 258, actionRowY, 80, 20).build();
+        Component copyText = Component.translatable("gui.printsmc.button.copy_image");
+        int copyW = FlatButton.widthFor(font, copyText);
+        this.copyImageButton = new FlatButton(x, footerY, copyW, CONTROL_HEIGHT,
+                copyText, FlatButton.Style.NORMAL, card::copyImageToSystemClipboard);
 
-        this.closeButton = Button.builder(Component.translatable("gui.printsmc.button.close"), b ->
-                onClose.run()
-        ).bounds(this.modalX + MODAL_WIDTH - 86, actionRowY, 70, 20).build();
+        int deleteW = Math.max(FlatButton.widthFor(font, this.deleteText), FlatButton.widthFor(font, this.deleteConfirmText));
+        this.deleteButton = new FlatButton(this.modalX + MODAL_WIDTH - PADDING - deleteW, footerY, deleteW, CONTROL_HEIGHT,
+                this.deleteText, FlatButton.Style.DANGER, this::onDeleteClicked);
 
-        this.expirationSlider = new ExpirationSlider(this.modalX + 16, this.uploadRowY, 120, 20);
+        this.closeButton = new FlatButton(this.modalX + MODAL_WIDTH - 30, this.modalY + 5, 22, 18,
+                Component.literal("X"), FlatButton.Style.GHOST, onClose);
 
-        this.uploadButton = Button.builder(Component.translatable("gui.printsmc.button.upload"), b ->
-                handleUploadClick()
-        ).bounds(this.modalX + 140, this.uploadRowY, 90, 20).build();
+        this.expirationSlider = new ExpirationSlider(this.previewX, this.bottomRowY, 128, CONTROL_HEIGHT);
+
+        this.uploadButton = new FlatButton(this.previewX + 134, this.bottomRowY, PREVIEW_WIDTH - 134, CONTROL_HEIGHT,
+                Component.translatable("gui.printsmc.button.upload"), FlatButton.Style.PRIMARY, this::handleUploadClick);
+    }
+
+    public File getFile() {
+        return this.card.getFile();
+    }
+
+    public ScreenshotCard getCard() {
+        return this.card;
     }
 
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         graphics.pose().pushPose();
         graphics.pose().translate(0.0F, 0.0F, 500.0F);
 
-        graphics.fill(0, 0, this.screenWidth, this.screenHeight, 0xD8101010);
-        graphics.fill(this.modalX - 2, this.modalY - 2, this.modalX + MODAL_WIDTH + 2, this.modalY + MODAL_HEIGHT + 2, 0xFF00AAFF);
-        graphics.fill(this.modalX, this.modalY, this.modalX + MODAL_WIDTH, this.modalY + MODAL_HEIGHT, 0xFF1E1E1E);
+        graphics.fill(0, 0, this.screenWidth, this.screenHeight, 0xB8000000);
 
-        if (this.card.getTextureLocation() != null) {
-            graphics.blit(this.card.getTextureLocation(), this.modalX + 16, this.modalY + 16, 0, 0, THUMB_WIDTH, THUMB_HEIGHT, THUMB_WIDTH, THUMB_HEIGHT);
-        }
+        Theme.shadow(graphics, this.modalX, this.modalY, MODAL_WIDTH, MODAL_HEIGHT);
+        graphics.fill(this.modalX, this.modalY, this.modalX + MODAL_WIDTH, this.modalY + MODAL_HEIGHT, Theme.BG_PANEL);
+        graphics.fill(this.modalX + 1, this.modalY + 1, this.modalX + MODAL_WIDTH - 1, this.modalY + HEADER_HEIGHT, Theme.BG_HEADER);
+        graphics.fill(this.modalX + 1, this.modalY + MODAL_HEIGHT - FOOTER_HEIGHT, this.modalX + MODAL_WIDTH - 1, this.modalY + MODAL_HEIGHT - 1, Theme.BG_HEADER);
+        Theme.hLine(graphics, this.modalX + 1, this.modalY + HEADER_HEIGHT, MODAL_WIDTH - 2, Theme.BORDER);
+        Theme.hLine(graphics, this.modalX + 1, this.modalY + MODAL_HEIGHT - FOOTER_HEIGHT, MODAL_WIDTH - 2, Theme.BORDER);
+        graphics.renderOutline(this.modalX, this.modalY, MODAL_WIDTH, MODAL_HEIGHT, Theme.BORDER_STRONG);
 
-        int infoX = this.modalX + THUMB_WIDTH + 24;
-        int infoY = this.modalY + 16;
+        String title = Theme.ellipsize(this.font, this.card.getFile().getName(), MODAL_WIDTH - PADDING * 2 - 34);
+        graphics.drawString(this.font, title, this.modalX + PADDING, this.modalY + (HEADER_HEIGHT - 8) / 2, Theme.TEXT, false);
 
-        graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.details_title"), infoX, infoY, 0xFFFFFFFF, true);
-        graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.date", this.card.getMetaDate()), infoX, infoY + 20, 0xFFAAAAAA, false);
-        graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.size", this.card.getMetaSize()), infoX, infoY + 35, 0xFFAAAAAA, false);
-        graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.resolution", this.card.getMetaResolution()), infoX, infoY + 50, 0xFFAAAAAA, false);
-        graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.rename"), infoX, infoY + 68, 0xFFDDDDDD, false);
+        renderPreview(graphics, mouseX, mouseY);
+        renderDetails(graphics);
 
+        graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.rename"),
+                this.infoX, this.bottomRowY - 12, Theme.TEXT_MUTED, false);
         this.renameBox.render(graphics, mouseX, mouseY, partialTick);
         this.renameButton.render(graphics, mouseX, mouseY, partialTick);
+
+        syncDeleteButton();
+        this.fullscreenButton.render(graphics, mouseX, mouseY, partialTick);
         this.viewButton.render(graphics, mouseX, mouseY, partialTick);
         this.copyImageButton.render(graphics, mouseX, mouseY, partialTick);
         this.deleteButton.render(graphics, mouseX, mouseY, partialTick);
-        this.fullscreenButton.render(graphics, mouseX, mouseY, partialTick);
         this.closeButton.render(graphics, mouseX, mouseY, partialTick);
 
         if (ModConfig.screenshotUploadEnabled) {
@@ -146,22 +185,78 @@ public class PreviewModal {
         graphics.pose().popPose();
     }
 
+    private void renderPreview(GuiGraphics graphics, int mouseX, int mouseY) {
+        graphics.fill(this.previewX, this.previewY, this.previewX + PREVIEW_WIDTH, this.previewY + PREVIEW_HEIGHT, 0xFF0E0E10);
+
+        ResourceLocation texture = this.card.requestTexture();
+        if (texture != null) {
+            int imageW = this.card.getImageWidth();
+            int imageH = this.card.getImageHeight();
+            int drawW = PREVIEW_WIDTH;
+            int drawH = PREVIEW_HEIGHT;
+
+            if (imageW > 0 && imageH > 0) {
+                float scale = Math.min((float) PREVIEW_WIDTH / imageW, (float) PREVIEW_HEIGHT / imageH);
+                drawW = Math.max(1, Math.round(imageW * scale));
+                drawH = Math.max(1, Math.round(imageH * scale));
+            } else {
+                imageW = drawW;
+                imageH = drawH;
+            }
+
+            int drawX = this.previewX + (PREVIEW_WIDTH - drawW) / 2;
+            int drawY = this.previewY + (PREVIEW_HEIGHT - drawH) / 2;
+            graphics.blit(texture, drawX, drawY, drawW, drawH, 0.0F, 0.0F, imageW, imageH, imageW, imageH);
+        } else {
+            graphics.drawCenteredString(this.font, Component.translatable("gui.printsmc.loading"),
+                    this.previewX + PREVIEW_WIDTH / 2, this.previewY + (PREVIEW_HEIGHT - 8) / 2, Theme.TEXT_FAINT);
+        }
+
+        boolean hovered = isThumbnailClicked(mouseX, mouseY);
+        if (hovered) {
+            int stripY = this.previewY + PREVIEW_HEIGHT - 16;
+            graphics.fill(this.previewX, stripY, this.previewX + PREVIEW_WIDTH, this.previewY + PREVIEW_HEIGHT, 0xA0000000);
+            graphics.drawCenteredString(this.font, Component.translatable("gui.printsmc.modal.enlarge"),
+                    this.previewX + PREVIEW_WIDTH / 2, stripY + 4, Theme.TEXT);
+        }
+        graphics.renderOutline(this.previewX, this.previewY, PREVIEW_WIDTH, PREVIEW_HEIGHT, hovered ? Theme.ACCENT : Theme.BORDER);
+    }
+
+    private void renderDetails(GuiGraphics graphics) {
+        Component heading = Component.translatable("gui.printsmc.modal.details_title").withStyle(ChatFormatting.BOLD);
+        graphics.drawString(this.font, heading, this.infoX, this.previewY, Theme.TEXT, false);
+        Theme.hLine(graphics, this.infoX, this.previewY + 12, this.infoWidth, Theme.BORDER);
+
+        detailRow(graphics, "gui.printsmc.modal.label.date", this.card.getMetaDate(), this.previewY + 22);
+        detailRow(graphics, "gui.printsmc.modal.label.size", this.card.getMetaSize(), this.previewY + 36);
+        detailRow(graphics, "gui.printsmc.modal.label.resolution", this.card.getMetaResolution(), this.previewY + 50);
+    }
+
+    private void detailRow(GuiGraphics graphics, String labelKey, String value, int y) {
+        graphics.drawString(this.font, Component.translatable(labelKey), this.infoX, y, Theme.TEXT_MUTED, false);
+        graphics.drawString(this.font, Theme.ellipsize(this.font, value, this.infoWidth - DETAIL_LABEL_WIDTH),
+                this.infoX + DETAIL_LABEL_WIDTH, y, Theme.TEXT, false);
+    }
+
     private void renderUploadStatusText(GuiGraphics graphics) {
-        int textX = this.modalX + 16;
-        int textY = this.uploadRowY - 14;
+        int textX = this.previewX;
+        int textY = this.bottomRowY - 12;
 
         switch (this.card.getUploadState()) {
             case UPLOADED -> {
                 if (this.card.getUploadUrl() != null) {
-                    graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.link_display", this.card.getUploadUrl()), textX, textY, 0xFFFFFFFF, false);
+                    String text = Component.translatable("gui.printsmc.modal.link_display", this.card.getUploadUrl()).getString();
+                    graphics.drawString(this.font, Theme.ellipsize(this.font, text, PREVIEW_WIDTH), textX, textY, Theme.ACCENT, false);
                 }
             }
             case ERROR -> {
                 if (this.card.getUploadError() != null) {
-                    graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.error_display", this.card.getUploadError()), textX, textY, 0xFFFF5555, false);
+                    String text = Component.translatable("gui.printsmc.modal.error_display", this.card.getUploadError()).getString();
+                    graphics.drawString(this.font, Theme.ellipsize(this.font, text, PREVIEW_WIDTH), textX, textY, 0xFFE87A73, false);
                 }
             }
-            case UPLOADING -> graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.uploading_display"), textX, textY, 0xFFFFFF55, false);
+            case UPLOADING -> graphics.drawString(this.font, Component.translatable("gui.printsmc.modal.uploading_display"),
+                    textX, textY, Theme.TEXT_MUTED, false);
             case IDLE -> {}
         }
     }
@@ -173,8 +268,8 @@ public class PreviewModal {
             return true;
         }
 
-        for (Button btn : List.of(this.renameButton, this.viewButton, this.copyImageButton,
-                this.deleteButton, this.fullscreenButton, this.closeButton)) {
+        for (FlatButton btn : List.of(this.closeButton, this.renameButton, this.fullscreenButton,
+                this.viewButton, this.copyImageButton, this.deleteButton)) {
             if (btn.mouseClicked(mouseX, mouseY, button)) {
                 return true;
             }
@@ -207,9 +302,8 @@ public class PreviewModal {
     }
 
     private boolean isThumbnailClicked(double mouseX, double mouseY) {
-        int x = this.modalX + 16;
-        int y = this.modalY + 16;
-        return mouseX >= x && mouseX <= x + THUMB_WIDTH && mouseY >= y && mouseY <= y + THUMB_HEIGHT;
+        return mouseX >= this.previewX && mouseX <= this.previewX + PREVIEW_WIDTH
+                && mouseY >= this.previewY && mouseY <= this.previewY + PREVIEW_HEIGHT;
     }
 
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
@@ -231,7 +325,17 @@ public class PreviewModal {
     }
 
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (this.renameBox.isFocused() && (keyCode == InputConstants.KEY_RETURN || keyCode == InputConstants.KEY_NUMPADENTER)) {
+            submitRename();
+            return true;
+        }
         return this.renameBox.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private void submitRename() {
+        if (this.card.renameFile(this.renameBox.getValue())) {
+            this.onListChanged.run();
+        }
     }
 
     private boolean isInsideModal(double mouseX, double mouseY) {
@@ -243,11 +347,24 @@ public class PreviewModal {
         if (this.card.getUploadState() != ScreenshotCard.UploadState.UPLOADED || this.card.getUploadUrl() == null) {
             return false;
         }
-        int textX = this.modalX + 16;
-        int textY = this.uploadRowY - 14;
-        int textWidth = this.font.width(this.card.getUploadUrl());
-        return mouseX >= textX && mouseX <= textX + textWidth
+        int textY = this.bottomRowY - 12;
+        return mouseX >= this.previewX && mouseX <= this.previewX + PREVIEW_WIDTH
                 && mouseY >= textY && mouseY <= textY + this.font.lineHeight;
+    }
+
+    private void onDeleteClicked() {
+        long now = System.currentTimeMillis();
+        if (now < this.deleteArmedUntil) {
+            deleteSelectedFile();
+        } else {
+            this.deleteArmedUntil = now + DELETE_CONFIRM_MS;
+        }
+    }
+
+    private void syncDeleteButton() {
+        boolean armed = System.currentTimeMillis() < this.deleteArmedUntil;
+        this.deleteButton.setMessage(armed ? this.deleteConfirmText : this.deleteText);
+        this.deleteButton.setHighlighted(armed);
     }
 
     private void deleteSelectedFile() {

@@ -1,6 +1,7 @@
 ## v1.2.1
 - Added a config option to disable the screenshots button on the Title Screen/Pause Menu
-- Added fullscreen button to screenshots preview card
+- Added fullscreen button to screenshots preview card #7
+- Refactored the UI for cleaner styling, contrast, and layout
 
 ---
 

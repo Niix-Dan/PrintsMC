@@ -5,12 +5,14 @@ import com.niixlabs.printsmc.client.gui.card.ScreenshotCard;
 import com.niixlabs.printsmc.client.gui.util.GuiScale;
 import com.niixlabs.printsmc.client.gui.util.GuiScrollHandler;
 import com.niixlabs.printsmc.client.gui.util.TextureLoader;
+import com.niixlabs.printsmc.client.gui.util.Theme;
+import com.niixlabs.printsmc.client.gui.widget.FlatButton;
 import com.niixlabs.printsmc.client.gui.widget.ScaleSlider;
 import com.niixlabs.printsmc.config.ModConfig;
+import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -22,9 +24,14 @@ import java.util.Comparator;
 import java.util.List;
 
 public class GalleryScreen extends Screen {
-    private static final int TOP_BAR_HEIGHT = 34;
-    private static final int VIEWPORT_TOP = 40;
-    private static final int GRID_MARGIN = 10;
+    private static final int HEADER_HEIGHT = 40;
+    private static final int VIEWPORT_TOP = HEADER_HEIGHT;
+    private static final int HEADER_PADDING = 12;
+    private static final int CONTROL_HEIGHT = 20;
+    private static final int CONTROL_GAP = 6;
+    private static final int SLIDER_WIDTH = 100;
+    private static final int CONTENT_TOP_PAD = 12;
+    private static final int GRID_MARGIN = 12;
     private static final int SIDE_PADDING = 20;
     private static final double SCROLL_SPEED = 25.0;
     private static final long STATUS_DURATION_MS = 3000L;
@@ -53,7 +60,6 @@ public class GalleryScreen extends Screen {
         this.initialFile = initialFile;
     }
 
-
     @Override
     protected void init() {
         double targetScale = GuiScale.targetScale(this.minecraft);
@@ -61,20 +67,33 @@ public class GalleryScreen extends Screen {
         this.height = (int) (this.minecraft.getWindow().getScreenHeight() / targetScale);
         this.clearWidgets();
 
-        int centerX = this.width / 2;
+        if (this.activeModal != null) {
+            this.initialFile = this.activeModal.getFile();
+        }
 
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.printsmc.open_folder_button"), b -> {
+        int y = (HEADER_HEIGHT - CONTROL_HEIGHT) / 2;
+        int x = this.width - HEADER_PADDING;
+
+        Component closeText = Component.translatable("gui.printsmc.close_button");
+        int closeW = FlatButton.widthFor(this.font, closeText);
+        x -= closeW;
+        this.addRenderableWidget(new FlatButton(x, y, closeW, CONTROL_HEIGHT, closeText, FlatButton.Style.NORMAL, this::onClose));
+
+        Component folderText = Component.translatable("gui.printsmc.open_folder_button");
+        int folderW = FlatButton.widthFor(this.font, folderText);
+        x -= CONTROL_GAP + folderW;
+        this.addRenderableWidget(new FlatButton(x, y, folderW, CONTROL_HEIGHT, folderText, FlatButton.Style.NORMAL, () -> {
             File dir = new File(this.minecraft.gameDirectory, "screenshots");
             Util.getPlatform().openFile(dir);
-        }).bounds(centerX - 155, 10, 100, 20).build());
+        }));
 
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.printsmc.refresh_button"), b -> reloadScreenshots())
-                .bounds(centerX - 50, 10, 100, 20).build());
+        Component refreshText = Component.translatable("gui.printsmc.refresh_button");
+        int refreshW = FlatButton.widthFor(this.font, refreshText);
+        x -= CONTROL_GAP + refreshW;
+        this.addRenderableWidget(new FlatButton(x, y, refreshW, CONTROL_HEIGHT, refreshText, FlatButton.Style.NORMAL, this::reloadScreenshots));
 
-        this.addRenderableWidget(Button.builder(Component.translatable("gui.printsmc.close_button"), b -> this.onClose())
-                .bounds(centerX + 55, 10, 100, 20).build());
-
-        this.addRenderableWidget(new ScaleSlider(this.width - 110, 10, 100, 20, () ->
+        x -= 14 + SLIDER_WIDTH;
+        this.addRenderableWidget(new ScaleSlider(x, y, SLIDER_WIDTH, CONTROL_HEIGHT, () ->
                 this.init(this.minecraft, this.minecraft.getWindow().getGuiScaledWidth(), this.minecraft.getWindow().getGuiScaledHeight())
         ));
 
@@ -133,19 +152,19 @@ public class GalleryScreen extends Screen {
         int cols = Math.max(1, ModConfig.gridColumns);
         int availableWidth = this.width - (SIDE_PADDING * 2);
         int cardWidth = (availableWidth - (cols - 1) * GRID_MARGIN) / cols;
-        int cardHeight = (int) (cardWidth * 0.65);
+        int cardHeight = (int) (cardWidth * 9.0F / 16.0F) + ScreenshotCard.CAPTION_HEIGHT;
         int scrollOffset = (int) this.scrollHandler.getScrollOffset();
 
         for (int i = 0; i < this.cards.size(); i++) {
             int col = i % cols;
             int row = i / cols;
             int x = SIDE_PADDING + col * (cardWidth + GRID_MARGIN);
-            int y = VIEWPORT_TOP + row * (cardHeight + GRID_MARGIN) - scrollOffset;
+            int y = VIEWPORT_TOP + CONTENT_TOP_PAD + row * (cardHeight + GRID_MARGIN) - scrollOffset;
             this.cards.get(i).setBounds(x, y, cardWidth, cardHeight);
         }
 
         int totalRows = (this.cards.size() + cols - 1) / cols;
-        int totalHeight = totalRows * (cardHeight + GRID_MARGIN);
+        int totalHeight = CONTENT_TOP_PAD + totalRows * (cardHeight + GRID_MARGIN);
         double maxScroll = Math.max(0, totalHeight - (this.height - VIEWPORT_TOP - SIDE_PADDING));
         this.scrollHandler.updateMaxScroll(maxScroll);
     }
@@ -241,6 +260,11 @@ public class GalleryScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        graphics.fill(0, 0, this.width, this.height, Theme.BG_SCREEN);
+    }
+
+    @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         float scale = GuiScale.scaleModifier(this.minecraft);
         boolean focused = this.minecraft.isWindowActive();
@@ -250,6 +274,7 @@ public class GalleryScreen extends Screen {
         boolean modalOpen = this.activeModal != null;
         int gridMouseX = modalOpen ? Integer.MIN_VALUE : scaledMouseX;
         int gridMouseY = modalOpen ? Integer.MIN_VALUE : scaledMouseY;
+        ScreenshotCard modalCard = modalOpen ? this.activeModal.getCard() : null;
 
         graphics.pose().pushPose();
         graphics.pose().scale(scale, scale, 1.0F);
@@ -259,25 +284,43 @@ public class GalleryScreen extends Screen {
         for (ScreenshotCard card : this.cards) {
             if (card.isVisibleInViewport(VIEWPORT_TOP, this.height)) {
                 card.render(graphics, gridMouseX, gridMouseY);
-            } else {
+            } else if (card != modalCard) {
                 card.unloadTexture();
             }
         }
 
-        graphics.fill(0, 0, this.width, TOP_BAR_HEIGHT, 0x66000000);
-        this.scrollHandler.renderScrollbar(graphics, this.width, VIEWPORT_TOP, this.height - VIEWPORT_TOP);
-
-        if (System.currentTimeMillis() < this.statusExpiresAt) {
-            graphics.drawCenteredString(this.font, this.statusMessage, this.width / 2, this.height - 25, 0x55FF55);
+        if (this.cards.isEmpty()) {
+            graphics.drawCenteredString(this.font, Component.translatable("gui.printsmc.empty.title"),
+                    this.width / 2, this.height / 2 - 10, Theme.TEXT);
+            graphics.drawCenteredString(this.font, Component.translatable("gui.printsmc.empty.hint"),
+                    this.width / 2, this.height / 2 + 4, Theme.TEXT_FAINT);
         }
 
+        renderHeader(graphics);
+        this.scrollHandler.renderScrollbar(graphics, this.width, VIEWPORT_TOP, this.height - VIEWPORT_TOP);
         renderTopBar(graphics, gridMouseX, gridMouseY, partialTick);
 
         if (modalOpen) {
             this.activeModal.render(graphics, scaledMouseX, scaledMouseY, partialTick);
         }
 
+        graphics.pose().pushPose();
+        graphics.pose().translate(0.0F, 0.0F, 600.0F);
+        renderStatus(graphics);
         graphics.pose().popPose();
+
+        graphics.pose().popPose();
+    }
+
+    private void renderHeader(GuiGraphics graphics) {
+        graphics.fill(0, 0, this.width, HEADER_HEIGHT, Theme.BG_HEADER);
+        graphics.fill(0, HEADER_HEIGHT - 1, this.width, HEADER_HEIGHT, Theme.BORDER);
+
+        Component heading = this.getTitle().copy().withStyle(ChatFormatting.BOLD);
+        int textY = (HEADER_HEIGHT - 8) / 2;
+        int textX = HEADER_PADDING + 2;
+        graphics.drawString(this.font, heading, textX, textY, Theme.TEXT, false);
+        graphics.drawString(this.font, String.valueOf(this.cards.size()), textX + this.font.width(heading) + 8, textY, Theme.TEXT_FAINT, false);
     }
 
     private void renderTopBar(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
@@ -293,11 +336,26 @@ public class GalleryScreen extends Screen {
         graphics.pose().popPose();
     }
 
+    private void renderStatus(GuiGraphics graphics) {
+        if (System.currentTimeMillis() >= this.statusExpiresAt) {
+            return;
+        }
+        int textWidth = this.font.width(this.statusMessage);
+        int w = textWidth + 24;
+        int h = 20;
+        int x = (this.width - w) / 2;
+        int y = this.height - 34;
+
+        graphics.fill(x, y, x + w, y + h, 0xF0202024);
+        graphics.renderOutline(x, y, w, h, Theme.BORDER_STRONG);
+        graphics.fill(x, y, x + 3, y + h, Theme.ACCENT);
+        graphics.drawString(this.font, this.statusMessage, x + 12, y + 6, Theme.TEXT, false);
+    }
+
     private void showStatus(String message) {
         this.statusMessage = message;
         this.statusExpiresAt = System.currentTimeMillis() + STATUS_DURATION_MS;
     }
-
 
     @Override
     public void onClose() {

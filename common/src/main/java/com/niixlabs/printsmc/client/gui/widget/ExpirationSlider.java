@@ -3,6 +3,8 @@ package com.niixlabs.printsmc.client.gui.widget;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import com.niixlabs.printsmc.client.gui.util.Theme;
+import net.minecraft.client.gui.GuiGraphics;
 
 public class ExpirationSlider extends AbstractSliderButton {
     private static final String[] DURATIONS = {"24h", "7d", "30d"};
@@ -67,5 +69,10 @@ public class ExpirationSlider extends AbstractSliderButton {
         super.onRelease(mouseX, mouseY);
         this.value = (double) selectedIndex() / (DURATIONS.length - 1);
         this.updateMessage();
+    }
+
+    @Override
+    public void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        Theme.renderSlider(graphics, this.getX(), this.getY(), this.getWidth(), this.getHeight(), this.value, this.getMessage(), this.isHoveredOrFocused());
     }
 }
