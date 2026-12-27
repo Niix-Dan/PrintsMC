@@ -1,3 +1,8 @@
+## v1.2.1 - (hf1 & hf2)
+- Fixed missing en_us translation keys #9
+
+---
+
 ## v1.2.1
 - Added a config option to disable the screenshots button on the Title Screen/Pause Menu
 - Added fullscreen button to screenshots preview card #7

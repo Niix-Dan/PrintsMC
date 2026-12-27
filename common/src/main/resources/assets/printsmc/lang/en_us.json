@@ -4,6 +4,7 @@
 
   "gui.printsmc.title": "Screenshots",
   "gui.printsmc.open_folder_button": "Open Folder",
+  "gui.printsmc.gallery_button": "Screenshots",
   "gui.printsmc.refresh_button": "Refresh",
   "gui.printsmc.close_button": "Close",
   "gui.printsmc.scale_auto": "Scale: Auto",
