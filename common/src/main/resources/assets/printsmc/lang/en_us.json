@@ -11,6 +11,10 @@
   "gui.printsmc.slider.expires": "Expires: %s",
   "gui.printsmc.loading": "Loading...",
 
+  "gui.printsmc.empty.title": "No screenshots yet",
+  "gui.printsmc.empty.hint": "Take one in-game (F2) and it will show up here.",
+  "gui.printsmc.card.shared": "Shared",
+
   "gui.printsmc.button.rename": "Rename",
   "gui.printsmc.button.open_file": "Open File",
   "gui.printsmc.button.copy_image": "Copy Image",
@@ -25,8 +29,6 @@
   "gui.printsmc.button.cooldown": "Cooldown",
   "gui.printsmc.button.busy": "Busy",
 
-  "gui.printsmc.slider.expires": "Expires: %s",
-
   "gui.printsmc.modal.details_title": "Details",
   "gui.printsmc.modal.label.date": "Date",
   "gui.printsmc.modal.label.size": "Size",
@@ -40,12 +42,12 @@
   "gui.printsmc.fullscreen.title": "Fullscreen Preview",
   "gui.printsmc.fullscreen.hint": "Scroll: zoom | Drag: move | R: fit | 1: actual size | ESC: close",
 
-  "gui.printsmc.action.delete_success": "Screenshot deleted successfully.",
+  "gui.printsmc.action.delete_success": "Screenshot deleted.",
   "gui.printsmc.action.delete_fail": "Failed to delete screenshot.",
-  "gui.printsmc.action.copy_image_success": "Image copied to system clipboard!",
-  "gui.printsmc.action.copy_link_success": "Link copied to clipboard!",
-  "gui.printsmc.action.rename_success": "Screenshot renamed successfully.",
-  "gui.printsmc.action.rename_fail": "Failed to rename file.",
+  "gui.printsmc.action.rename_success": "Screenshot renamed.",
+  "gui.printsmc.action.rename_fail": "Failed to rename screenshot.",
+  "gui.printsmc.action.copy_link_success": "Link copied to clipboard.",
+  "gui.printsmc.action.copy_image_success": "Image copied to clipboard.",
 
   "gui.printsmc.upload.status.start": "Uploading screenshot...",
   "gui.printsmc.upload.status.success": "Upload complete!",
